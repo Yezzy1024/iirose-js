@@ -3,13 +3,17 @@
 
     /**
      * IIROSE 快捷复读
-     * 单击消息正文 -> 复制到输入框
      *
-     * Version: 1.2.0
+     * 单击消息正文 -> 复制纯消息内容到输入框
+     * 不包含用户名
+     * 不包含个性签名
+     * 不包含换行
+     *
+     * Version: 1.2.1
      */
 
     console.log(
-        '%c[IIROSE 快捷复读] v1.2.0 开始加载',
+        '%c[IIROSE 快捷复读] v1.2.1 开始加载',
         'color:#00bcd4;font-weight:bold'
     );
 
@@ -17,15 +21,13 @@
         messageSelector: '.msg',
         inputSelector: '#moveinput',
         textMeasurerSelector: '#textSizeMeasurer',
-
-        // 是否开启调试日志
         debug: true
     };
 
 
-    // ==========================================
+    // =========================
     // 日志
-    // ==========================================
+    // =========================
 
     function log(...args) {
         if (CONFIG.debug) {
@@ -34,9 +36,9 @@
     }
 
 
-    // ==========================================
+    // =========================
     // 清理文本
-    // ==========================================
+    // =========================
 
     function cleanText(text) {
 
@@ -46,17 +48,17 @@
 
         return text
 
-            // 换行 / tab / 多个空格全部变一个空格
+            // 换行、Tab、连续空白全部变成一个空格
             .replace(/\s+/g, ' ')
 
-            // 去除首尾空格
+            // 去掉首尾空格
             .trim();
     }
 
 
-    // ==========================================
-    // 获取消息正文
-    // ==========================================
+    // =========================
+    // 获取纯消息正文
+    // =========================
 
     function getMessageText(messageElement) {
 
@@ -64,24 +66,73 @@
             return '';
         }
 
+
         /*
-         * IIROSE 的 .msg 本身就是消息正文节点。
+         * 不直接读取原 DOM。
          *
-         * 用户信息 PubChatUserInfo 是另外的节点，
-         * 所以这里直接读取 .msg 即可。
+         * 克隆一份，然后把用户名、
+         * 个性签名等用户信息删掉。
          */
-        const text =
-            messageElement.innerText ||
-            messageElement.textContent ||
+        const clone =
+            messageElement.cloneNode(true);
+
+
+        // =========================
+        // 删除用户信息
+        // =========================
+
+        /*
+         * IIROSE 的用户名、签名信息
+         * 位于 PubChatUserInfo 内。
+         */
+        clone
+            .querySelectorAll('.PubChatUserInfo')
+            .forEach(element => {
+                element.remove();
+            });
+
+
+        // =========================
+        // 删除不属于正文的元素
+        // =========================
+
+        clone
+            .querySelectorAll([
+                'script',
+                'style',
+                'button',
+                'input',
+                'textarea',
+                'select'
+            ].join(','))
+            .forEach(element => {
+                element.remove();
+            });
+
+
+        // =========================
+        // 获取剩余正文
+        // =========================
+
+        let text =
+            clone.innerText ||
+            clone.textContent ||
             '';
 
-        return cleanText(text);
+
+        text = cleanText(text);
+
+
+        log('提取后的正文：', text);
+
+
+        return text;
     }
 
 
-    // ==========================================
-    // 同步 IIROSE 输入框宽度
-    // ==========================================
+    // =========================
+    // 同步输入框宽度
+    // =========================
 
     function updateInputSize(text) {
 
@@ -90,46 +141,49 @@
                 CONFIG.textMeasurerSelector
             );
 
+
         if (!measurer) {
-            log('没有找到 textSizeMeasurer');
             return;
         }
 
 
-        // 使用 textContent，避免文本被作为 HTML 解析
         measurer.textContent = text;
 
 
         const bubble =
             window['moveinputBubble'] ||
-            document.querySelector('#moveinputBubble');
+            document.querySelector(
+                '#moveinputBubble'
+            );
 
 
         if (!bubble) {
-            log('没有找到 moveinputBubble');
             return;
         }
 
 
         requestAnimationFrame(() => {
 
-            const width = measurer.clientWidth;
+            const width =
+                measurer.clientWidth;
 
             if (width > 0) {
-                bubble.style.width = width + 'px';
+                bubble.style.width =
+                    width + 'px';
             }
 
         });
     }
 
 
-    // ==========================================
-    // 将文字写入 IIROSE 输入框
-    // ==========================================
+    // =========================
+    // 写入输入框
+    // =========================
 
     function setInputText(text) {
 
         text = cleanText(text);
+
 
         if (!text) {
             return;
@@ -145,30 +199,22 @@
         if (!input) {
 
             console.warn(
-                '[IIROSE 快捷复读] 找不到 #moveinput'
+                '[IIROSE 快捷复读] 找不到输入框'
             );
 
             return;
         }
 
 
-        /*
-         * 设置输入框内容
-         */
+        // 写入正文
         input.value = text;
 
 
-        /*
-         * 同步 IIROSE 原本的尺寸计算
-         */
+        // 更新宽度
         updateInputSize(text);
 
 
-        /*
-         * 主动触发 input
-         *
-         * 给 IIROSE 本身以及其他插件监听。
-         */
+        // 通知 IIROSE 输入发生变化
         input.dispatchEvent(
             new Event('input', {
                 bubbles: true
@@ -176,24 +222,23 @@
         );
 
 
-        /*
-         * 聚焦输入框
-         */
+        // 聚焦
         input.focus();
 
 
-        /*
-         * 光标移到最后
-         */
+        // 光标放到末尾
         requestAnimationFrame(() => {
 
             try {
 
-                input.selectionStart =
+                const position =
                     input.value.length;
 
+                input.selectionStart =
+                    position;
+
                 input.selectionEnd =
-                    input.value.length;
+                    position;
 
             } catch (e) {
                 // ignore
@@ -206,9 +251,9 @@
     }
 
 
-    // ==========================================
-    // 判断点击元素是否需要忽略
-    // ==========================================
+    // =========================
+    // 判断是否忽略点击
+    // =========================
 
     function shouldIgnore(target) {
 
@@ -217,17 +262,8 @@
         }
 
 
-        /*
-         * 点这些元素的时候不要触发复读。
-         *
-         * 比如消息里的：
-         *
-         * 图片
-         * 链接
-         * 视频
-         * 按钮
-         */
         const ignoreSelector = [
+            '.PubChatUserInfo',
             'img',
             'video',
             'audio',
@@ -243,19 +279,6 @@
             target.closest &&
             target.closest(ignoreSelector)
         ) {
-
-            return true;
-        }
-
-
-        /*
-         * 点用户名的时候也忽略
-         */
-        if (
-            target.closest &&
-            target.closest('.PubChatUserInfo')
-        ) {
-
             return true;
         }
 
@@ -264,13 +287,14 @@
     }
 
 
-    // ==========================================
-    // 点击处理
-    // ==========================================
+    // =========================
+    // 单击消息处理
+    // =========================
 
     function handleClick(event) {
 
-        const target = event.target;
+        const target =
+            event.target;
 
 
         if (!target) {
@@ -278,37 +302,27 @@
         }
 
 
+        // 点击用户名、头像、图片等不复读
         if (shouldIgnore(target)) {
             return;
         }
 
 
-        /*
-         * 找到当前点击所属的 .msg
-         */
-        let messageElement = null;
-
-
-        if (target.closest) {
-
-            messageElement =
-                target.closest(
+        const messageElement =
+            target.closest
+                ? target.closest(
                     CONFIG.messageSelector
-                );
+                )
+                : null;
 
-        }
 
-
-        /*
-         * 点的不是聊天消息
-         */
         if (!messageElement) {
             return;
         }
 
 
         log(
-            '检测到消息点击',
+            '检测到消息点击：',
             messageElement
         );
 
@@ -320,23 +334,17 @@
 
 
         if (!text) {
-
-            log('消息正文为空');
-
             return;
         }
 
 
-        /*
-         * 写入输入框
-         */
         setInputText(text);
     }
 
 
-    // ==========================================
-    // 防止旧版本监听器残留
-    // ==========================================
+    // =========================
+    // 卸载旧版本监听
+    // =========================
 
     if (
         window.__IIROSE_QUICK_REPEAT_HANDLER__
@@ -348,28 +356,24 @@
             true
         );
 
-        log('已卸载旧版点击监听器');
+        log('已卸载旧版监听器');
     }
 
+
+    // =========================
+    // 注册新版监听
+    // =========================
 
     window.__IIROSE_QUICK_REPEAT_HANDLER__ =
         handleClick;
 
 
-    // ==========================================
-    // 核心：
-    //
-    // 第三个参数 true
-    //
-    // 使用捕获阶段监听事件
-    //
-    // IIROSE 即使后面调用：
-    //
-    // event.stopPropagation()
-    //
-    // 我们也已经提前收到点击事件了。
-    // ==========================================
-
+    /*
+     * 捕获阶段监听。
+     *
+     * 防止 IIROSE 自己 stopPropagation
+     * 导致插件收不到 click。
+     */
     document.addEventListener(
         'click',
         handleClick,
@@ -378,13 +382,8 @@
 
 
     console.log(
-        '%c[IIROSE 快捷复读] v1.2.0 加载成功',
+        '%c[IIROSE 快捷复读] v1.2.1 加载成功',
         'color:#4caf50;font-weight:bold'
     );
-
-    console.log(
-        '[IIROSE 快捷复读] 单击公屏消息正文即可复读'
-    );
-
 
 })();
