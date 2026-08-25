@@ -2,61 +2,48 @@
     'use strict';
 
     /**
-     * IIROSE 双击消息复制到输入框
+     * IIROSE 快捷复读
      *
      * 功能：
-     * 1. 双击公屏文字消息
-     * 2. 自动将消息正文复制到 #moveinput
-     * 3. 自动聚焦输入框
-     * 4. 光标移动到文本末尾
-     * 5. 自动同步输入框宽度
+     * 1. 单击公屏消息正文
+     * 2. 自动复制到输入框
+     * 3. 不复制用户名
+     * 4. 去除换行、Tab、连续空格
+     * 5. 自动聚焦输入框
      *
-     * Author: Doro & 椰子
-     * Version: 1.0.0
+     * Version: 1.1.0
      */
 
-    // =========================
-    // 配置
-    // =========================
-
     const CONFIG = {
-
-        // 是否输出调试日志
         debug: true,
 
-        // 消息节点
+        // IIROSE 消息节点
         messageSelector: '.msg',
 
         // 消息区域
         messageHolderSelector: '.fullBox.msgholderBox',
 
+        // 用户名/用户信息节点
+        userInfoSelector: '.PubChatUserInfo',
+
         // 输入框
         inputSelector: '#moveinput',
 
-        // 输入框文字尺寸计算节点
-        textMeasurerSelector: '#textSizeMeasurer',
-
-        // 双击 Ctrl 时是否改成“追加文本”
-        // true：
-        // 普通双击 = 覆盖
-        // Ctrl + 双击 = 追加
-        enableCtrlAppend: true,
-
-        // 追加消息时使用的分隔符
-        appendSeparator: ' '
+        // 输入框宽度计算节点
+        textMeasurerSelector: '#textSizeMeasurer'
     };
 
 
     // =========================
-    // 防止重复加载
+    // 防止插件重复加载
     // =========================
 
-    if (window.__IIROSE_DBLCLICK_COPY__) {
-        console.log('[IIROSE 双击复制] 插件已经加载，取消重复初始化');
+    if (window.__IIROSE_QUICK_REPEAT__) {
+        console.log('[IIROSE 快捷复读] 已经加载，取消重复初始化');
         return;
     }
 
-    window.__IIROSE_DBLCLICK_COPY__ = true;
+    window.__IIROSE_QUICK_REPEAT__ = true;
 
 
     // =========================
@@ -65,13 +52,13 @@
 
     function log(...args) {
         if (CONFIG.debug) {
-            console.log('[IIROSE 双击复制]', ...args);
+            console.log('[IIROSE 快捷复读]', ...args);
         }
     }
 
 
     // =========================
-    // 等待 IIROSE 页面加载完成
+    // 等待页面初始化
     // =========================
 
     function intervalTry(callback, interval = 500) {
@@ -80,9 +67,7 @@
 
             try {
 
-                const success = callback();
-
-                if (success) {
+                if (callback()) {
                     clearInterval(intervalId);
                 }
 
@@ -90,23 +75,13 @@
 
                 if (CONFIG.debug) {
                     console.warn(
-                        '[IIROSE 双击复制] 等待页面初始化...',
+                        '[IIROSE 快捷复读] 等待页面初始化...',
                         error
                     );
                 }
-
             }
 
         }, interval);
-    }
-
-
-    // =========================
-    // 获取输入框
-    // =========================
-
-    function getMoveInput() {
-        return document.querySelector(CONFIG.inputSelector);
     }
 
 
@@ -121,25 +96,75 @@
         }
 
         /*
-         * innerText 比 textContent 更适合这里：
+         * 克隆一份 DOM
          *
-         * innerText：
-         * - 不容易把隐藏元素一起复制进去
-         * - 换行表现更符合肉眼看到的内容
-         *
-         * trim：
-         * - 去掉消息前后的空格和换行
+         * 避免我们删除用户名节点的时候
+         * 影响真正的聊天页面。
          */
-        let text = messageElement.innerText || '';
+        const clone = messageElement.cloneNode(true);
 
-        text = text.trim();
+
+        // =========================
+        // 删除用户名区域
+        // =========================
+
+        clone.querySelectorAll(CONFIG.userInfoSelector)
+            .forEach(element => element.remove());
+
+
+        // =========================
+        // 删除一些不应该复制的元素
+        // =========================
+
+        clone.querySelectorAll([
+            'script',
+            'style',
+            'button',
+            'input',
+            'textarea',
+            'select'
+        ].join(','))
+            .forEach(element => element.remove());
+
+
+        // 获取纯文本
+        let text = clone.innerText || clone.textContent || '';
+
+
+        // =========================
+        // 去掉换行
+        // =========================
+
+        /*
+         * 例如：
+         *
+         * 今天
+         * 晚上
+         * 吃什么
+         *
+         * ↓
+         *
+         * 今天 晚上 吃什么
+         *
+         *
+         * 同时处理：
+         *
+         * \n
+         * \r
+         * \t
+         * 多个连续空格
+         */
+        text = text
+            .replace(/\s+/g, ' ')
+            .trim();
+
 
         return text;
     }
 
 
     // =========================
-    // 更新输入框尺寸
+    // 更新输入框宽度
     // =========================
 
     function updateInputSize(text) {
@@ -152,17 +177,13 @@
         }
 
         /*
-         * 不使用 innerHTML
+         * 使用 textContent
          *
-         * 避免消息里出现：
-         *
-         * <div>
-         * <img>
-         * &xxx;
-         *
-         * 被浏览器当成 HTML。
+         * 不使用 innerHTML，
+         * 防止消息里的 < > 被当成 HTML。
          */
         textSizeMeasurer.textContent = text;
+
 
         const moveInputBubble =
             window['moveinputBubble'] ||
@@ -171,6 +192,7 @@
         if (!moveInputBubble) {
             return;
         }
+
 
         requestAnimationFrame(() => {
 
@@ -185,74 +207,34 @@
 
 
     // =========================
-    // 写入输入框
+    // 写入聊天输入框
     // =========================
 
-    function setInputText(text, append = false) {
-
-        const moveInput = getMoveInput();
-
-        if (!moveInput) {
-            log('没有找到 #moveinput');
-            return;
-        }
+    function setInputText(text) {
 
         if (!text) {
             return;
         }
 
-        let newValue;
 
-        /*
-         * Ctrl + 双击时：
-         *
-         * 已有：
-         * 今天晚上
-         *
-         * 双击：
-         * 吃什么
-         *
-         * 结果：
-         * 今天晚上 吃什么
-         */
-        if (
-            append &&
-            CONFIG.enableCtrlAppend &&
-            moveInput.value
-        ) {
+        const moveInput =
+            document.querySelector(CONFIG.inputSelector);
 
-            const oldValue = moveInput.value;
-
-            const needSeparator =
-                !oldValue.endsWith(' ') &&
-                !oldValue.endsWith('\n');
-
-            newValue =
-                oldValue +
-                (needSeparator ? CONFIG.appendSeparator : '') +
-                text;
-
-        } else {
-
-            // 普通双击：直接覆盖
-            newValue = text;
+        if (!moveInput) {
+            log('没有找到输入框');
+            return;
         }
 
 
-        // 修改输入框内容
-        moveInput.value = newValue;
+        // 直接覆盖当前输入内容
+        moveInput.value = text;
 
 
-        // 同步 IIROSE 输入框尺寸
-        updateInputSize(newValue);
+        // 同步输入框宽度
+        updateInputSize(text);
 
 
-        /*
-         * 主动触发 input 事件
-         *
-         * 某些 IIROSE 版本或其他插件可能监听 input，
-         * 这样兼容性更好。
-         */
+        // 触发 input 事件
         moveInput.dispatchEvent(
             new Event('input', {
                 bubbles: true
@@ -260,34 +242,33 @@
         );
 
 
-        // 聚焦
+        // 聚焦输入框
         moveInput.focus();
 
 
         // 光标移动到最后
         requestAnimationFrame(() => {
 
-            const position = newValue.length;
-
             try {
+
+                const position = text.length;
+
                 moveInput.selectionStart = position;
                 moveInput.selectionEnd = position;
+
             } catch (error) {
-                // 某些特殊情况下 selection API 不可用，忽略即可
+                // 忽略 selection API 异常
             }
 
         });
 
 
-        log(
-            append ? '追加消息：' : '复制消息：',
-            text
-        );
+        log('已复制：', text);
     }
 
 
     // =========================
-    // 判断是不是应该忽略的元素
+    // 判断点击位置是否应该忽略
     // =========================
 
     function shouldIgnoreTarget(target) {
@@ -296,100 +277,77 @@
             return true;
         }
 
+
         /*
-         * 双击这些元素时不触发复制：
+         * 点击这些东西不触发复读
          *
-         * 图片
-         * 视频
-         * 音频
-         * 链接
-         * 输入控件
-         * 按钮
+         * 避免：
+         *
+         * 点头像
+         * 点图片
+         * 点链接
+         * 点视频
+         *
+         * 结果却把消息塞进输入框。
          */
         const ignoreSelector = [
+            CONFIG.userInfoSelector,
             'img',
             'video',
             'audio',
             'button',
             'input',
             'textarea',
-            'select'
+            'select',
+            'a'
         ].join(',');
+
 
         if (target.closest(ignoreSelector)) {
             return true;
         }
 
-        /*
-         * IIROSE 用户信息区域。
-         *
-         * 避免双击昵称/头像时把用户名相关内容
-         * 错当成消息正文。
-         */
-        if (target.closest('.PubChatUserInfo')) {
-            return true;
-        }
 
         return false;
     }
 
 
     // =========================
-    // 双击事件
+    // 单击消息
     // =========================
 
-    function handleDoubleClick(event) {
+    function handleMessageClick(event) {
 
         const target = event.target;
 
+
+        // 点击用户名、头像、图片等时忽略
         if (shouldIgnoreTarget(target)) {
             return;
         }
 
 
-        /*
-         * 找到当前双击位置所属的 .msg
-         *
-         * 即使双击的是：
-         *
-         * <div class="msg">
-         *     <span>hello</span>
-         * </div>
-         *
-         * 双击 span
-         *
-         * closest('.msg')
-         *
-         * 仍然可以正确找到整条消息。
-         */
+        // 找到当前消息
         const messageElement =
             target.closest(CONFIG.messageSelector);
+
 
         if (!messageElement) {
             return;
         }
 
 
+        // 获取清洗后的正文
         const text = getMessageText(messageElement);
 
+
         if (!text) {
-            log('这条消息没有可复制的文字');
             return;
         }
 
 
-        /*
-         * Ctrl + 双击
-         *
-         * 不覆盖当前正在输入的文字，
-         * 而是追加到末尾。
-         */
-        const append =
-            CONFIG.enableCtrlAppend &&
-            event.ctrlKey;
-
-
-        setInputText(text, append);
+        // 写进输入框
+        setInputText(text);
     }
 
 
@@ -399,7 +357,8 @@
 
     function init() {
 
-        const moveInput = getMoveInput();
+        const moveInput =
+            document.querySelector(CONFIG.inputSelector);
 
         const messageHolder =
             document.querySelector(
@@ -407,39 +366,25 @@
             );
 
 
-        // IIROSE 可能还没加载完
         if (!moveInput || !messageHolder) {
             return false;
         }
 
 
         /*
-         * 使用事件代理。
+         * 使用事件代理
          *
-         * 不给每个 .msg 单独 addEventListener。
-         *
-         * 这样以后新出现的聊天消息：
-         *
-         * msg
-         * msg
-         * msg
-         * ↓
-         * 新 msg
-         *
-         * 也天然支持双击。
+         * 新出现的消息也可以直接使用，
+         * 不需要 MutationObserver 重新绑定。
          */
         messageHolder.addEventListener(
-            'dblclick',
-            handleDoubleClick
+            'click',
+            handleMessageClick
         );
 
 
-        log('加载成功');
-        log('普通双击：复制消息到输入框');
-
-        if (CONFIG.enableCtrlAppend) {
-            log('Ctrl + 双击：追加消息到输入框');
-        }
+        log('插件加载成功');
+        log('单击消息正文即可复制到输入框');
 
 
         return true;
