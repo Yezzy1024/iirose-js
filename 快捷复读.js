@@ -114,23 +114,15 @@
     // ============================================================
 
     function cleanText(text) {
-        if (!text) {
-            return '';
-        }
-
-        return String(text)
-            // NBSP
-            .replace(/\u00a0/g, ' ')
-
-            // 零宽字符
-            .replace(/[\u200B-\u200D\uFEFF]/g, '')
-
-            // 换行 / Tab / 多个空格
-            .replace(/\s+/g, ' ')
-
-            // 首尾空格
-            .trim();
+    if (text === null || text === undefined) {
+        return '';
     }
+
+    return String(text)
+        // 只去掉不可见的零宽字符
+        // 不处理 \n、不处理 \r、不压缩空格
+        .replace(/[\u200B-\u200D\uFEFF]/g, '');
+}
 
 
     // ============================================================
@@ -191,76 +183,46 @@
     // 获取消息正文
     // ============================================================
 
-    function getMessageText(messageElement) {
-        if (!messageElement) {
-            return '';
-        }
-
-
-        // 克隆 DOM，绝不修改真实聊天页面
-        const clone =
-            messageElement.cloneNode(true);
-
-
-        // --------------------------------------------------------
-        // 删除当前发送者用户名 / 签名
-        // 引用内部的用户信息保留
-        // --------------------------------------------------------
-
-        removeCurrentUserInfo(clone);
-
-
-        // --------------------------------------------------------
-        // 删除明显不属于消息文本的 UI
-        // --------------------------------------------------------
-
-        clone
-            .querySelectorAll([
-                'script',
-                'style',
-                'button',
-                'input',
-                'textarea',
-                'select'
-            ].join(','))
-            .forEach(element => {
-                element.remove();
-            });
-
-
-        // --------------------------------------------------------
-        // 提取完整剩余文字
-        //
-        // 不做任何引用识别！
-        //
-        // 引用里的：
-        //
-        // 原文
-        // 用户名
-        // 时间
-        // 回复正文
-        //
-        // 全部保留。
-        // --------------------------------------------------------
-
-        const rawText =
-            clone.innerText ||
-            clone.textContent ||
-            '';
-
-
-        const text =
-            cleanText(rawText);
-
-
-        log(
-            '最终复读文本：',
-            text
-        );
-
-
-        return text;
+   function getMessageText(messageElement) {
+    if (!messageElement) {
+        return '';
     }
+
+    const clone = messageElement.cloneNode(true);
+
+    // 当前发送者信息：只删除最后一个
+    // 引用内部的用户名、时间等全部保留
+    const userInfos =
+        clone.querySelectorAll(CONFIG.userInfoSelector);
+
+    if (userInfos.length > 0) {
+        userInfos[userInfos.length - 1].remove();
+    }
+
+    // 删除明显不是正文的控件
+    clone
+        .querySelectorAll([
+            'script',
+            'style',
+            'button',
+            'input',
+            'textarea',
+            'select'
+        ].join(','))
+        .forEach(element => element.remove());
+
+    // innerText 原样保留消息中的换行
+    const rawText =
+        clone.innerText ||
+        clone.textContent ||
+        '';
+
+    const text = cleanText(rawText);
+
+    log('最终复读文本：', text);
+
+    return text;
+}
 
 
     // ============================================================
